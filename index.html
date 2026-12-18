@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Ссылка под замком</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f1fa;color:#241e3c;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:20px 14px}
+main{width:min(100%,510px);min-width:0;background:white;border-radius:26px;padding:clamp(22px,6vw,40px);box-shadow:0 16px 54px #34236512}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{justify-content:start;gap:12px;font-weight:700}
+svg{background:#eee9ff;border-radius:14px;padding:10px;color:#6040ce}
+h1{font-size:clamp(24px,6vw,31px);letter-spacing:-.04em;line-height:1.2;margin:26px 0 8px}
+p,small{color:#625e73;margin:0}
+label,.row,small{font-size:14px}
+label{font-weight:600}
+.field{margin-top:22px}
+input,textarea{display:block;width:100%;margin-top:7px;border:1px solid #cbc8da;border-radius:12px;padding:13px;font:inherit;color:inherit;background:#fcfbff}
+textarea{resize:vertical;overflow-wrap:anywhere;font:14px/1.5 monospace}
+button,a{font:inherit;color:#5531bc;cursor:pointer;font-weight:600;background:none;border:0;padding:4px 0}
+button:hover,a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #ad92ff;outline-offset:2px}
+.primary{display:block;text-align:center;text-decoration:none;background:#5d39cc;color:white;width:100%;border-radius:12px;padding:14px;margin-top:22px}
+.primary:hover{background:#4926b1;text-decoration:none}
+button:disabled{opacity:.6;cursor:wait}
+small{display:block;margin-top:10px}
+#message:not(:empty){margin-top:16px;font-size:14px;color:#a12341}
+#message.ok{color:#12634b}
+footer{margin-top:24px;padding-top:18px;border-top:1px solid #eeeaf6;font-size:13px;color:#666078}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>Ссылка под замком</header>
+<h1 id="title">Защитить ссылку</h1>
+<p id="intro">Получатель сможет открыть адрес с помощью пароля.</p>
+<noscript>Для работы нужен JavaScript.</noscript>
+<form id="form" autocomplete="off" hidden>
+<div class="field" id="source"><label for="url">Исходная ссылка</label>
+<input id="url" type="text" inputmode="url" placeholder="example.com или tg://resolve?domain=..." spellcheck="false" autocapitalize="off" required>
+<small>Для домена без протокола добавим https://. Можно вставить ссылку приложения.</small></div>
+<div class="field">
+<div class="row"><label for="password">Пароль</label><button type="button" id="generate">Сгенерировать</button></div>
+<input id="password" type="password" required spellcheck="false" autocapitalize="off">
+<div class="row"><span id="hint">Минимум 2 символа</span><button type="button" id="show">Показать</button></div>
+</div>
+<button id="submit" class="primary">Зашифровать ссылку</button>
+</form>
+<section id="result" class="field" hidden>
+<label for="output" id="label">Защищённая ссылка</label>
+<textarea id="output" rows="4" readonly spellcheck="false"></textarea>
+<small id="warning"></small>
+<button id="copy" class="primary">Скопировать ссылку</button>
+<a id="open" class="primary" target="_blank" rel="noopener noreferrer" hidden>Открыть ссылку ↗</a>
+<div id="secret" class="field">
+<div class="row"><label for="saved">Пароль для получателя</label><button id="copyPass">Скопировать пароль</button></div>
+<input id="saved" type="password" readonly autocomplete="off">
+<button id="reveal">Показать</button>
+</div>
+</section>
+<p id="message" role="status" aria-live="polite"></p>
+<button class="field" id="reset" hidden>Создать другую ссылку</button>
+<footer>Шифрование и расшифровка выполняются в вашем браузере. Страница не отправляет пароль на сервер.</footer>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const encoder = new TextEncoder();
+const random = size => crypto.getRandomValues(new Uint8Array(size));
+const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
+const base = location.href.split('#')[0].split('?')[0];
+let revision = 0;
+function message(text, ok=false) {
+  el('message').className = ok ? 'ok' : '';
+  el('message').textContent = text;
+}
+function visibility(input, button, visible) {
+  el(input).type = visible ? 'text' : 'password';
+  el(button).textContent = visible ? 'Скрыть' : 'Показать';
+}
+for (const [input, button] of [['password','show'],['saved','reveal']]) {
+  el(button).onclick = () => visibility(input,button,el(input).type === 'password');
+}
+el('generate').onclick = () => {
+  el('password').value = encode(random(18));
+  visibility('password','show',true);
+};
+const external = new Set(['ftp:', 'ftps:', 'sftp:', 'mailto:', 'tel:', 'sms:', 'tg:', 'magnet:', 'geo:']);
+function checkedURL(value) {
+  value = value.trim();
+  if (/[\x00-\x1f\x7f]/.test(value)) throw Error();
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value) || /^(?:localhost|[\w.-]+\.[\w-]+):\d+(?:[/?#]|$)/i.test(value)) {
+    if (!/^(?:localhost\b|\[[\da-f:]+\]|[^\s/?#@:]+\.[^\s/?#@:]+)/i.test(value)) throw Error();
+    value = 'https://' + value;
+  }
+  const url = new URL(value);
+  if (/^(javascript|vbscript|data|blob|about|filesystem):$/.test(url.protocol) ||
+      !value.slice(url.protocol.length).replace(/^\/+/, '').trim()) throw Error();
+  if (['http:', 'https:'].includes(url.protocol)) {
+    if (url.username || url.password) throw Error();
+    return url.href;
+  }
+  // Preserve app-specific escaping, case and path components.
+  return value;
+}
+// v1: PBKDF2-SHA256, 16-byte salt | 12-byte IV | AES-GCM ciphertext with tag.
+async function derive(password, salt) {
+  const material = await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},
+    material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encrypt(url, password) {
+  const data = encoder.encode(url);
+  if (data.length > 12000) throw Error();
+  const salt = random(16), iv = random(12);
+  const key = await derive(password,salt);
+  const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,data);
+  return base + '#v1.' + encode([...salt,...iv,...new Uint8Array(encrypted)]);
+}
+async function decrypt(fragment,password) {
+  if (!/^#v1\.[A-Za-z0-9_-]{60,16100}$/.test(fragment)) throw Error();
+  const raw = fragment.slice(4);
+  const bytes = Uint8Array.from(atob(raw.replaceAll('-','+').replaceAll('_','/')), c=>c.charCodeAt(0));
+  if (encode(bytes) !== raw) throw Error();
+  const key = await derive(password,bytes.slice(0,16));
+  const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));
+  return checkedURL(new TextDecoder('utf-8',{fatal:true}).decode(plain));
+}
+function init() {
+  revision++;
+  const locked = !!location.hash;
+  el('form').reset();
+  el('saved').value = el('output').value = '';
+  el('open').removeAttribute('href');
+  visibility('password','show',false);
+  visibility('saved','reveal',false);
+  el('result').hidden = true;
+  el('reset').hidden = !locked;
+  el('source').hidden = el('url').disabled = el('generate').hidden = locked;
+  el('password').autocomplete = locked ? 'off' : 'new-password';
+  el('hint').hidden = locked;
+  el('title').textContent = locked ? 'Ссылка защищена' : 'Защитить ссылку';
+  el('intro').textContent = locked ? 'Введите пароль, который передал отправитель.' : 'Получатель сможет открыть адрес с помощью пароля.';
+  el('submit').textContent = locked ? 'Расшифровать ссылку' : 'Зашифровать ссылку';
+  el('submit').disabled = false;
+  el('form').hidden = !window.crypto?.subtle;
+  message(el('form').hidden ? 'Нужен современный браузер с Web Crypto и защищённое соединение HTTPS.' : '');
+}
+el('form').onsubmit = async event => {
+  event.preventDefault();
+  const fragment = location.hash, password = el('password').value, current = revision;
+  let url;
+  if (!fragment) {
+    try { url = checkedURL(el('url').value); }
+    catch { return message('Проверьте адрес и протокол. Ссылки со скриптами и веб-адреса со встроенным логином или паролем запрещены.'); }
+    if (encoder.encode(url).length > 12000) return message('Адрес слишком длинный. Максимум 12 000 байт.');
+    if ([...password.trim()].length < 2) return message('Используйте минимум 2 символа или сгенерируйте пароль.');
+  }
+  el('submit').disabled = true;
+  message('Обработка…',true);
+  try {
+    const value = fragment ? await decrypt(fragment,password) : await encrypt(url,password);
+    if (current !== revision) return;
+    el('output').value = value;
+    el('form').reset();
+    el('form').hidden = true;
+    el('result').hidden = el('reset').hidden = false;
+    el('secret').hidden = !!fragment;
+    el('open').hidden = !fragment;
+    el('label').textContent = fragment ? 'Исходная ссылка' : 'Защищённая ссылка';
+    el('title').textContent = fragment ? 'Ссылка расшифрована' : 'Ссылка готова';
+    el('intro').textContent = fragment ? 'Проверьте адрес перед переходом.' : 'Сохраните пароль и передайте его отдельно. Восстановить его нельзя.';
+    if (fragment) {
+      const {protocol} = new URL(value);
+      const web = protocol === 'http:' || protocol === 'https:';
+      el('open').hidden = !web && !external.has(protocol);
+      if (!el('open').hidden) el('open').href = value;
+      el('open').textContent = web ? 'Открыть ссылку ↗' : 'Открыть в приложении ↗';
+      el('warning').textContent = el('open').hidden ? 'Скопируйте ссылку и вставьте её в нужное приложение.' :
+        !web ? 'Для перехода понадобится приложение, поддерживающее протокол ' + protocol.slice(0,-1).toUpperCase() + '.' :
+        protocol === 'http:' ? 'Внимание, сайт использует HTTP без шифрования.' : '';
+    } else {
+      el('saved').value = password;
+      el('warning').textContent = location.protocol === 'file:' ? 'Локальная проверка. Для отправки создайте ссылку заново на опубликованном сайте.' : value.length > 2000 ? 'Длинная ссылка. Проверьте, что мессенджер не обрезал её.' : '';
+    }
+    message('');
+  } catch {
+    if (current === revision) message(fragment ? 'Неверный пароль или ссылка повреждена.' : 'Не удалось зашифровать ссылку.');
+  } finally {
+    if (current === revision) el('submit').disabled = false;
+  }
+};
+for (const [button,field] of [['copy','output'],['copyPass','saved']]) {
+  el(button).onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(el(field).value);
+      message(field === 'saved' ? 'Пароль скопирован.' : 'Ссылка скопирована.',true);
+    } catch {
+      if (field === 'saved') visibility('saved','reveal',true);
+      el(field).select();
+      message('Скопируйте выделенный текст вручную.');
+    }
+  };
+}
+el('reset').onclick = () => {
+  if (location.hash) location.replace(base);
+  else init();
+};
+window.addEventListener('hashchange',init);
+window.addEventListener('pageshow',event=>{ if(event.persisted) init(); });
+init();
+</script>
+</html>
